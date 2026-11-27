@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Ring Rush — a 3D flight game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1c2c; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; display: none; justify-content: space-between;
+    align-items: flex-start; padding: 12px 16px; pointer-events: none; z-index: 5;
+  }
+  .panel {
+    background: rgba(8, 20, 35, 0.62); border: 1px solid rgba(127, 212, 255, 0.35); border-radius: 10px;
+    padding: 8px 14px; color: #eef6ff; backdrop-filter: blur(2px);
+    box-shadow: 0 0 18px rgba(127, 212, 255, 0.15);
+  }
+  .instr { display: flex; gap: 18px; }
+  .instr .cell { text-align: left; }
+  .instr .label { font-size: 11px; letter-spacing: 0.14em; color: #7fd4ff; text-transform: uppercase; }
+  .instr .value { font-size: 22px; font-weight: 700; color: #fff; text-shadow: 0 0 10px rgba(127, 212, 255, 0.7); font-variant-numeric: tabular-nums; }
+  #hud-score { font-size: 30px; font-weight: 800; color: #ffc857; text-shadow: 0 0 12px rgba(255, 200, 87, 0.7); }
+  #hud-rings { font-size: 15px; color: #7fd4ff; text-align: center; }
+  #hud-combo { font-size: 13px; color: #06d6a0; text-align: center; font-weight: 700; min-height: 16px; }
+  .right { text-align: right; }
+  #hud-lives { font-size: 20px; letter-spacing: 2px; color: #ff6b6b; }
+  #hud-level { font-size: 14px; color: #7fd4ff; font-weight: 700; }
+  .boost { margin-top: 6px; width: 130px; height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; overflow: hidden; margin-left: auto; }
+  #hud-boost-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #06d6a0, #7fd4ff); border-radius: 4px; }
+  .boost-label { font-size: 10px; letter-spacing: 0.14em; color: #7fd4ff; margin-top: 3px; }
+  #hint {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: none;
+    background: rgba(8, 20, 35, 0.55); color: #cfe8ff; border-radius: 8px; padding: 6px 14px;
+    font-size: 13px; z-index: 5; pointer-events: none; white-space: nowrap;
+  }
+  .screen-panel {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none;
+    background: rgba(8, 20, 35, 0.78); border: 1px solid rgba(127, 212, 255, 0.4); border-radius: 16px;
+    padding: 30px 44px; text-align: center; color: #eef6ff; z-index: 10; max-width: 560px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.5), 0 0 24px rgba(127, 212, 255, 0.2);
+  }
+  .screen-panel h1 { margin: 0 0 6px; font-size: 44px; letter-spacing: 0.02em; color: #fff; text-shadow: 0 0 18px rgba(127, 212, 255, 0.8); }
+  .screen-panel h2 { margin: 0 0 12px; font-size: 32px; color: #fff; text-shadow: 0 0 14px rgba(127, 212, 255, 0.7); }
+  .screen-panel p { margin: 8px 0; font-size: 16px; line-height: 1.5; color: #cfe8ff; }
+  .screen-panel .prompt { margin-top: 18px; font-size: 18px; font-weight: 700; color: #ffc857; text-shadow: 0 0 12px rgba(255, 200, 87, 0.7); }
+  .screen-panel .best { font-size: 14px; color: #7fd4ff; }
+  .keys { font-size: 14px; color: #9db8cc; }
+  .keys b { color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Sky Ring Rush: steer the plane through the golden rings and dodge the balloons"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud">
+  <div class="panel instr">
+    <div class="cell"><div class="label">Alt</div><div class="value" id="hud-alt">39 ft</div></div>
+    <div class="cell"><div class="label">Speed</div><div class="value" id="hud-spd">101 km/h</div></div>
+    <div class="cell"><div class="label">Heading</div><div class="value" id="hud-hdg">000°</div></div>
+  </div>
+  <div class="panel">
+    <div id="hud-score">0</div>
+    <div id="hud-rings">◉ 0</div>
+    <div id="hud-combo"></div>
+  </div>
+  <div class="panel right">
+    <div id="hud-lives">✈✈✈</div>
+    <div id="hud-level">LV 1</div>
+    <div class="boost"><div id="hud-boost-fill"></div></div>
+    <div class="boost-label">Boost · Shift</div>
+  </div>
+</div>
+<div id="hint">← → steer &nbsp;·&nbsp; ↑ ↓ climb / descend &nbsp;·&nbsp; Shift boost &nbsp;·&nbsp; P pause</div>
+
+<div class="screen-panel" id="panel-title">
+  <h1>SKY RING RUSH</h1>
+  <p>Fly the valley. Thread the golden rings, dodge the balloons and the hills, and chase the best score.</p>
+  <p class="keys"><b>← →</b> steer &nbsp; <b>↑ ↓</b> climb / descend &nbsp; <b>Shift</b> boost &nbsp; <b>P</b> pause</p>
+  <p class="best" id="title-best">Best 0</p>
+  <p class="prompt">Press Space or click to fly</p>
+</div>
+<div class="screen-panel" id="panel-paused">
+  <h2>Paused</h2>
+  <p>The valley will wait for you.</p>
+  <p class="prompt">Press P to resume</p>
+</div>
+<div class="screen-panel" id="panel-over">
+  <h2>Game over</h2>
+  <p id="over-score">Score 0</p>
+  <p class="best" id="over-best">Best 0</p>
+  <p class="prompt">Press Space or click to fly again</p>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
